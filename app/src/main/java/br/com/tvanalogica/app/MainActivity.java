@@ -2,13 +2,16 @@ package br.com.tvanalogica.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,150 +21,199 @@ import android.graphics.drawable.GradientDrawable;
 
 public class MainActivity extends Activity {
     private static class Channel {
-        final String name, url, description;
-        Channel(String n, String u, String d) { name=n; url=u; description=d; }
+        final String name, url;
+        Channel(String n, String u) { name=n; url=u; }
     }
+
     private final Channel[] channels = {
-        new Channel("GLOBO", "https://globoplay.globo.com/agora-na-tv/", "TV Globo"),
-        new Channel("SBT", "https://www.sbt.com.br/ao-vivo", "SBT"),
-        new Channel("RECORD", "https://recordplus.com/", "Record"),
-        new Channel("BAND", "https://www.band.com.br/ao-vivo", "Band"),
-        new Channel("REDETV!", "https://www.redetv.uol.com.br/", "RedeTV!")
+        new Channel("GLOBO", "https://globoplay.globo.com/agora-na-tv/"),
+        new Channel("SBT", "https://www.sbt.com.br/ao-vivo"),
+        new Channel("RECORD", "https://recordplus.com/"),
+        new Channel("BAND", "https://www.band.com.br/ao-vivo"),
+        new Channel("REDETV!", "https://www.redetv.uol.com.br/")
     };
-    private int current = -1;
-    private TextView screenName, screenInfo, number, status;
-    private LinearLayout root, presetRow;
+
+    private int current = 0;
+    private WebView player;
+    private TextView number, channelName, status;
+    private Button previous, next;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        hideSystemUi();
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                             WindowManager.LayoutParams.FLAG_FULLSCREEN);
         buildScreen();
         if (state != null) {
-            int saved = state.getInt("channel", -1);
-            if (saved >= 0 && saved < channels.length) showChannel(saved, false);
+            int saved = state.getInt("channel", 0);
+            if (saved >= 0 && saved < channels.length) current = saved;
         }
+        tune(current);
     }
 
     private GradientDrawable shape(int color, int stroke, int radius) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(radius);
-        d.setStroke(2, stroke); return d;
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        d.setStroke(2, stroke);
+        return d;
     }
 
     private TextView label(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size);
-        t.setTextColor(color); t.setGravity(Gravity.CENTER);
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
         if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return t;
     }
 
     private Button makeButton(String value) {
-        Button b = new Button(this); b.setText(value); b.setTextColor(Color.WHITE);
-        b.setTextSize(12); b.setAllCaps(false);
-        b.setBackground(shape(0xFF393939, 0xFF88816F, 14));
+        Button b = new Button(this);
+        b.setText(value);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setFocusable(true);
+        b.setBackground(shape(0xFF393939, 0xFFFFB65B, 12));
         return b;
     }
 
     private void buildScreen() {
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL); root.setPadding(18, 14, 18, 14);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(12, 8, 12, 8);
         root.setBackgroundColor(0xFF101010);
 
-        TextView title = label("TV ANALÓGICO", 25, 0xFFFFD27A, true);
-        root.addView(title, new LinearLayout.LayoutParams(-1, 48));
-        TextView subtitle = label("SEU RECEPTOR DE TV • ESTILO CLÁSSICO", 10, 0xFFBDB39E, false);
-        root.addView(subtitle);
+        TextView title = label("TV ANALÓGICO", 23, 0xFFFFD27A, true);
+        root.addView(title, new LinearLayout.LayoutParams(-1, 38));
 
         LinearLayout cabinet = new LinearLayout(this);
-        cabinet.setOrientation(LinearLayout.VERTICAL); cabinet.setPadding(12, 12, 12, 12);
-        cabinet.setBackground(shape(0xFF292929, 0xFF777777, 26));
-        LinearLayout.LayoutParams cabinetParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        cabinetParams.setMargins(0, 14, 0, 12); root.addView(cabinet, cabinetParams);
+        cabinet.setOrientation(LinearLayout.VERTICAL);
+        cabinet.setPadding(8, 8, 8, 8);
+        cabinet.setBackground(shape(0xFF292929, 0xFF777777, 20));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1);
+        cp.setMargins(0, 5, 0, 7);
+        root.addView(cabinet, cp);
 
         LinearLayout display = new LinearLayout(this);
-        display.setOrientation(LinearLayout.VERTICAL); display.setGravity(Gravity.CENTER);
-        display.setBackground(shape(0xFF081114, 0xFF777777, 20));
-        LinearLayout.LayoutParams displayParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        cabinet.addView(display, displayParams);
-        screenName = label("TV ANALÓGICO", 34, 0xFFE9F4E9, true);
-        display.addView(screenName);
-        screenInfo = label("ESCOLHA UMA EMISSORA", 12, 0xFFB5C7C1, false);
-        display.addView(screenInfo);
-        status = label("AGUARDANDO SINTONIA", 10, 0xFFFFB65B, true);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, 35);
-        cabinet.addView(status, statusParams);
+        display.setOrientation(LinearLayout.VERTICAL);
+        display.setBackground(shape(0xFF05090A, 0xFF777777, 12));
+        cabinet.addView(display, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout control = new LinearLayout(this);
-        control.setGravity(Gravity.CENTER_VERTICAL); control.setPadding(4, 12, 4, 4);
-        number = label("--", 30, 0xFFFFA34A, true);
-        control.addView(number, new LinearLayout.LayoutParams(75, 58));
-        LinearLayout buttons = new LinearLayout(this); buttons.setGravity(Gravity.CENTER);
-        Button prev = makeButton("CH −"); prev.setOnClickListener(v -> tune(current - 1));
-        Button next = makeButton("CH +"); next.setOnClickListener(v -> tune(current + 1));
-        Button list = makeButton("CANAIS"); list.setOnClickListener(v -> showChannels());
-        buttons.addView(prev); buttons.addView(next); buttons.addView(list);
-        control.addView(buttons, new LinearLayout.LayoutParams(0, -2, 1));
-        cabinet.addView(control);
+        LinearLayout info = new LinearLayout(this);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setPadding(8, 2, 8, 2);
+        channelName = label("GLOBO", 16, 0xFFFFD27A, true);
+        info.addView(channelName, new LinearLayout.LayoutParams(0, 34, 1));
+        status = label("CONECTANDO...", 10, 0xFFB5C7C1, false);
+        info.addView(status, new LinearLayout.LayoutParams(0, 34, 1));
+        display.addView(info);
 
-        TextView hint = label("TOQUE NO CANAL OU USE CH + / CH −", 10, 0xFFBDB39E, false);
-        root.addView(hint);
-        presetRow = new LinearLayout(this); presetRow.setGravity(Gravity.CENTER);
-        presetRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i=0; i<channels.length; i++) {
-            final int index=i;
-            Button p=makeButton(String.format("%02d", i+1)+"\n"+channels[i].name);
-            p.setTextSize(10);
-            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0, 62, 1);
-            pp.setMargins(3, 10, 3, 0); presetRow.addView(p, pp);
-            p.setOnClickListener(v -> tune(index));
-        }
-        root.addView(presetRow);
-        TextView legal = label("A emissora abre em sua página oficial. Algumas podem exigir cadastro ou app.", 9, 0xFF999999, false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 40);
-        lp.setMargins(0, 8, 0, 0); root.addView(legal, lp);
+        player = new WebView(this);
+        player.setBackgroundColor(Color.BLACK);
+        player.setFocusable(true);
+        player.setFocusableInTouchMode(true);
+        WebSettings settings = player.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(player, true);
+        player.setWebChromeClient(new WebChromeClient());
+        player.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                status.setText("CARREGANDO SINAL...");
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                status.setText("FONTE OFICIAL • INTERNET");
+                CookieManager.getInstance().flush();
+            }
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                                                   android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) status.setText("FALHA AO CARREGAR • TENTE NOVAMENTE");
+            }
+        });
+        display.addView(player, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(2, 5, 2, 2);
+        number = label("01", 28, 0xFFFFA34A, true);
+        controls.addView(number, new LinearLayout.LayoutParams(64, 54));
+
+        previous = makeButton("CH −");
+        next = makeButton("CH +");
+        Button list = makeButton("CANAIS");
+        previous.setOnClickListener(v -> tune(current - 1));
+        next.setOnClickListener(v -> tune(current + 1));
+        list.setOnClickListener(v -> showChannels());
+        controls.addView(previous, new LinearLayout.LayoutParams(0, 52, 1));
+        controls.addView(next, new LinearLayout.LayoutParams(0, 52, 1));
+        controls.addView(list, new LinearLayout.LayoutParams(0, 52, 1));
+        cabinet.addView(controls);
+
+        TextView hint = label("USE CH + / CH − NO CONTROLE REMOTO", 10, 0xFFBDB39E, false);
+        root.addView(hint, new LinearLayout.LayoutParams(-1, 23));
         setContentView(root);
+        previous.requestFocus();
     }
 
     private void tune(int index) {
         if (index < 0) index = channels.length - 1;
         if (index >= channels.length) index = 0;
-        showChannel(index, true);
-    }
-
-    private void showChannel(int index, boolean open) {
-        current = index; Channel c = channels[index];
-        number.setText(String.format("%02d", index + 1));
-        screenName.setText(c.name);
-        screenInfo.setText(c.description + " • TRANSMISSÃO OFICIAL");
-        status.setText("CANAL SELECIONADO");
-        if (open) {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(c.url))); }
-            catch (Exception e) { status.setText("NÃO FOI POSSÍVEL ABRIR A EMISSORA"); }
-        }
+        current = index;
+        number.setText(String.format("%02d", current + 1));
+        channelName.setText(channels[current].name);
+        status.setText("CARREGANDO SINAL...");
+        player.loadUrl(channels[current].url);
     }
 
     private void showChannels() {
         String[] names = new String[channels.length];
-        for (int i=0; i<channels.length; i++) names[i] = String.format("%02d  %s", i+1, channels[i].name);
-        new AlertDialog.Builder(this).setTitle("Sintonizar canal").setItems(names, (d, which) -> tune(which)).show();
+        for (int i = 0; i < channels.length; i++)
+            names[i] = String.format("%02d   %s", i + 1, channels[i].name);
+        new AlertDialog.Builder(this)
+            .setTitle("SINTONIZAR CANAL")
+            .setItems(names, (dialog, which) -> tune(which))
+            .show();
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_DPAD_UP) { tune(current+1); return true; }
-        if (keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { tune(current-1); return true; }
-        if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_5) { tune(keyCode-KeyEvent.KEYCODE_1); return true; }
-        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_GUIDE) { showChannels(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            tune(current + 1); return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            tune(current - 1); return true;
+        }
+        if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_5) {
+            tune(keyCode - KeyEvent.KEYCODE_1); return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_GUIDE) {
+            showChannels(); return true;
+        }
         return super.onKeyDown(keyCode, event);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putInt("channel", current); super.onSaveInstanceState(out);
+        out.putInt("channel", current);
+        super.onSaveInstanceState(out);
     }
 
-    private void hideSystemUi() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    @Override protected void onDestroy() {
+        if (player != null) {
+            player.stopLoading();
+            player.destroy();
+            player = null;
+        }
+        super.onDestroy();
     }
 }

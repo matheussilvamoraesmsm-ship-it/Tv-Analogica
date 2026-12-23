@@ -25,12 +25,13 @@ public class MainActivity extends Activity {
         Channel(String n, String u) { name=n; url=u; }
     }
 
+    // Canais com páginas oficiais de transmissão gratuita para a primeira rodada de testes.
+    // A disponibilidade do vídeo pode variar por região, direitos de exibição e suporte do WebView.
     private final Channel[] channels = {
-        new Channel("GLOBO", "https://globoplay.globo.com/agora-na-tv/"),
         new Channel("SBT", "https://www.sbt.com.br/ao-vivo"),
-        new Channel("RECORD", "https://recordplus.com/"),
-        new Channel("BAND", "https://www.band.com.br/ao-vivo"),
-        new Channel("REDETV!", "https://www.redetv.uol.com.br/")
+        new Channel("TV CULTURA", "https://cultura.uol.com.br/aovivo/"),
+        new Channel("TV BRASIL", "https://tvbrasil.ebc.com.br/webtv/"),
+        new Channel("BAND RIO", "https://www.band.com.br/ao-vivo/band-rio-de-janeiro")
     };
 
     private int current = 0;
@@ -134,7 +135,7 @@ public class MainActivity extends Activity {
                 status.setText("CARREGANDO SINAL...");
             }
             @Override public void onPageFinished(WebView view, String url) {
-                status.setText("FONTE OFICIAL • INTERNET");
+                status.setText("PÁGINA CARREGADA • VERIFIQUE O VÍDEO");
                 CookieManager.getInstance().flush();
             }
             @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
